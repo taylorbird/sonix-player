@@ -43,3 +43,7 @@ sonix-packer/r1_original.upt
 sonix-packer/sonix_launch
 
 sonix-player/tmp/
+
+# Research and deliberation notes, kept out of Git.
+docs/adr/notes/
+sonix-player/build_test
