@@ -1,0 +1,19 @@
+{"id":"li_8gch9ve09orgn4fdz8","ino":"649641337522215266","libraryId":"lib_c1u6t4p45c35rf0nzd","folderId":"fol_1","path":"/audiobooks/Terry Goodkind/Wizards First Rule","mediaType":"book",
+"media":{
+ "libraryItemId":"li_8gch9ve09orgn4fdz8",
+ "metadata":{"title":"Wizards First Rule","authors":[{"id":"aut_z3leimgybl7uf3y4ab","name":"Terry Goodkind"}],"authorName":"Terry Goodkind"},
+ "coverPath":"/metadata/items/li_8gch9ve09orgn4fdz8/cover.jpg",
+ "audioFiles":[
+  {"index":2,"ino":"649644248522215268","metadata":{"filename":"Part 2.mp3","ext":".mp3","path":"/audiobooks/Terry Goodkind/Wizards First Rule/Part 2.mp3","size":134000000},"duration":5000.5,"mimeType":"audio/mpeg"},
+  {"index":-1,"ino":"649644248522215269","metadata":{"filename":"sample.mp3","ext":".mp3","size":100000},"duration":30,"exclude":true},
+  {"index":1,"ino":649644248522215267,"metadata":{"filename":"Part 1.mp3","ext":".mp3","path":"/audiobooks/Terry Goodkind/Wizards First Rule/Part 1.mp3","size":134824228},"duration":7000.446,"mimeType":"audio/mpeg"}
+ ],
+ "chapters":[{"id":0,"start":0,"end":3000,"title":"Chapter 1"},{"id":1,"start":3000,"end":12000.946,"title":"Chapter 2"}],
+ "duration":12000.946,
+ "size":268824228,
+ "tracks":[
+  {"index":1,"startOffset":0,"duration":7000.446,"title":"Part 1.mp3","contentUrl":"/s/item/li_8gch9ve09orgn4fdz8/Part 1.mp3","mimeType":"audio/mpeg","metadata":{"filename":"Part 1.mp3","ext":".mp3"}},
+  {"index":2,"startOffset":7000.446,"duration":5000.5,"title":"Part 2.mp3","contentUrl":"/s/item/li_8gch9ve09orgn4fdz8/Part 2.mp3","mimeType":"audio/mpeg","metadata":{"filename":"Part 2.mp3","ext":".mp3"}}
+ ]
+},
+"size":268990279}

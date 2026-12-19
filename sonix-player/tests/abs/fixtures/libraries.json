@@ -1,0 +1,5 @@
+{"libraries":[
+ {"id":"lib_c1u6t4p45c35rf0nzd","name":"Audiobooks","folders":[{"id":"fol_1","fullPath":"/audiobooks"}],"displayOrder":1,"icon":"audiobookshelf","mediaType":"book","provider":"audible","settings":{},"createdAt":1650621052494,"lastUpdate":1650621110769},
+ {"id":"lib_p9xxxxxxxxxxxxxxxx","name":"Podcasts","folders":[],"displayOrder":2,"icon":"podcast","mediaType":"podcast","provider":"itunes","settings":{},"createdAt":1650621052494,"lastUpdate":1650621110769},
+ {"id":"lib_kids0000000000000","name":"Kids \u00e9 Stories","folders":[],"displayOrder":3,"icon":"database","mediaType":"book","provider":"google","settings":{},"createdAt":1650621052494,"lastUpdate":1650621110769}
+]}

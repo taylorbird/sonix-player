@@ -1,0 +1,55 @@
+// Listening sessions for Audiobookshelf.
+//
+// A session is one continuous stretch of listening to one book: it starts when
+// playback starts and ends on pause, stop, a change of book or midnight. Each
+// one is kept on disk until the server has taken it. The server records the
+// listening time from every session, and moves the book's position to the
+// session's only when the session is newer than the progress it already holds.
+// That is what makes the newest position win, whichever device it came from.
+#ifndef ABSSESSION_H
+#define ABSSESSION_H
+
+#include <stdbool.h>
+
+#include "src/system/abs/absmap.h"
+
+typedef struct {
+	char id[40]; // random UUID, made by abssession_begin
+	char item_id[ABS_ID_MAX];
+	char library_id[ABS_ID_MAX];
+	char title[256];
+	char author[256];
+	double duration;	   // of the book, seconds
+	double start_time;	   // book seconds when the stretch began
+	double current_time;   // book seconds now
+	double time_listening; // seconds of real time spent listening
+	long long started_at_ms;
+	long long updated_at_ms;
+
+	// Upload bookkeeping, kept in the queue file but never sent.
+	int failures;
+	long long retry_after_ms;
+} abs_session_t;
+
+void abssession_begin(abs_session_t *s, const abs_book_t *b, double book_seconds, long long now_ms);
+
+// Moves the session to `book_seconds`, adding `listened` seconds of listening.
+void abssession_tick(abs_session_t *s, double book_seconds, double listened, long long now_ms);
+
+// One session as the server's local session object. malloc'd; NULL on failure.
+char *abssession_to_json(const abs_session_t *s);
+
+// The body of POST /api/session/local-all. malloc'd; NULL on failure.
+char *abssession_batch_json(const abs_session_t *list, int n, const char *device_id);
+
+// The queue: a text file, one session per line. A session already there (same
+// id) is replaced, so the session being played can be saved again and again.
+bool abssession_queue_put(const char *path, const abs_session_t *s);
+
+// Reads up to `max` sessions. 0 when the file is missing.
+int abssession_queue_load(const char *path, abs_session_t *out, int max);
+
+// Removes the sessions with these ids. A missing file is not an error.
+bool abssession_queue_remove(const char *path, const char *const *ids, int n);
+
+#endif /* ABSSESSION_H */

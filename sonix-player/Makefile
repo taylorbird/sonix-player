@@ -235,6 +235,19 @@ all: host compile_commands.json
 
 host: $(HOST_BIN) compile_commands.json
 
+# Host unit tests for the Audiobookshelf modules. Plain C against libc only, so
+# they build and run on any machine with a C compiler, macOS included.
+ABS_TEST_SRC = src/system/abs/absjson.c src/system/abs/absmap.c src/system/abs/absparse.c src/system/abs/abssession.c \
+			   src/system/core/json.c tests/abs/fixture.c
+abs-test:
+	@mkdir -p build_test
+	@for t in tests/abs/test_*.c; do \
+		n=$$(basename $$t .c); \
+		cc -std=gnu11 -Wall -Werror -g -I. -DABS_TEST=1 $$t $(ABS_TEST_SRC) -lm -o build_test/$$n || exit 1; \
+		ABS_FIXTURES=tests/abs/fixtures ./build_test/$$n || exit 1; \
+	done
+.PHONY: abs-test
+
 $(HOST_BIN): $(HOST_OBJS)
 	$(HOST_LD) -o $@ $(HOST_OBJS) $(HOST_LDFLAGS)
 	@echo "Host build complete: Run './$(HOST_BIN)' to start the simulator."

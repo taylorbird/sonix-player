@@ -1,0 +1,5 @@
+{"results":[
+ {"id":"li_8gch9ve09orgn4fdz8","ino":"649641337522215266","libraryId":"lib_c1u6t4p45c35rf0nzd","mediaType":"book","media":{"id":"book_1","metadata":{"title":"Wizards First Rule","subtitle":null,"authorName":"Terry Goodkind","narratorName":"Sam Tsoutsouvas","seriesName":"Sword of Truth #1"},"coverPath":"/metadata/items/li_8gch9ve09orgn4fdz8/cover.jpg","duration":12000.946,"size":268824228,"numTracks":2,"numAudioFiles":2},"numFiles":3,"size":268990279},
+ {"id":"li_second00000000000","ino":"649641337522215267","libraryId":"lib_c1u6t4p45c35rf0nzd","mediaType":"book","media":{"metadata":{"title":"Short \"Quoted\" Book","authorName":"A. Writer"},"duration":3600.5,"size":50000000},"size":50000100}
+],
+"total":137,"limit":2,"page":0,"sortBy":"media.metadata.title","sortDesc":false,"filterBy":null,"mediaType":"book","minified":true,"collapseseries":false,"include":"","offset":0}
