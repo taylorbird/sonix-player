@@ -248,6 +248,16 @@ abs-test:
 	done
 .PHONY: abs-test
 
+# Read-only check of the Audiobookshelf client against a real server (Linux
+# only: it links the host build's http.c). Run as
+#   ABS_SERVER=https://... ABS_KEY=... ./build_test/probe_abs
+abs-probe: $(HOST_BIN)
+	@mkdir -p build_test
+	$(CC) -std=gnu11 -Wall -Werror -g -I. tests/abs/probe_abs.c build_host/system/abs/*.o \
+		build_host/system/net/http.o build_host/system/net/tls.o build_host/system/core/json.o \
+		-lpthread -ldl -lm -o build_test/probe_abs
+.PHONY: abs-probe
+
 $(HOST_BIN): $(HOST_OBJS)
 	$(HOST_LD) -o $@ $(HOST_OBJS) $(HOST_LDFLAGS)
 	@echo "Host build complete: Run './$(HOST_BIN)' to start the simulator."
