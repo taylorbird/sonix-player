@@ -55,6 +55,17 @@ void abssession_tick(abs_session_t *s, double book_seconds, double listened, lon
 	s->updated_at_ms = now_ms;
 }
 
+static int newest_first(const void *a, const void *b) {
+	long long x = ((const abs_session_t *)a)->updated_at_ms, y = ((const abs_session_t *)b)->updated_at_ms;
+	return x < y ? 1 : x > y ? -1 : 0;
+}
+
+void abssession_sort_for_upload(abs_session_t *list, int n) {
+	if (n > 1) {
+		qsort(list, (size_t)n, sizeof(*list), newest_first);
+	}
+}
+
 // The fields the server reads. `local` adds the upload bookkeeping, for the
 // queue file only.
 static void write_session(absbuf_t *o, const abs_session_t *s, bool local) {

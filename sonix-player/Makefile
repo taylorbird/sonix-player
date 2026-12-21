@@ -248,8 +248,9 @@ abs-test:
 	done
 .PHONY: abs-test
 
-# Read-only check of the Audiobookshelf client against a real server (Linux
-# only: it links the host build's http.c). Run as
+# Checks the Audiobookshelf client against a real server (Linux only: it links
+# the host build's http.c). Read-only unless ABS_WRITE_ITEM names a book, which
+# then gets test listening sessions. Run as
 #   ABS_SERVER=https://... ABS_KEY=... ./build_test/probe_abs
 abs-probe: $(HOST_BIN)
 	@mkdir -p build_test

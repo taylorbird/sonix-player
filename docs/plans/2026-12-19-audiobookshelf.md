@@ -29,7 +29,14 @@
 | Progress (pull) | `GET /api/me/progress/:itemId` | `{currentTime, duration, isFinished, lastUpdate (ms)}`; 404 = none |
 | Sessions (push) | `POST /api/session/local-all` | body `{sessions:[...], deviceInfo:{...}}`; reply `{results:[{id,success,progressSynced,error?}]}` |
 
-Server behaviour to rely on: re-sending a session with the same `id` updates it (upsert). Progress is updated only if the stored progress `updatedAt` <= the session's `updatedAt`; listening time is recorded either way. Sending a changed `currentTime` for a finished book can clear its finished flag, which is why Task 8 only records sessions after real playback.
+Server behaviour to rely on (checked against v2.38.0 on 2026-12-21 with `make abs-probe`):
+- Re-sending a session with the same `id` updates it (upsert).
+- Progress is updated only if the stored progress `updatedAt` <= the session's `updatedAt`. Listening time is recorded either way.
+- On an update, the progress takes the session's `updatedAt` as its own.
+- **When a book has no progress yet, the session that creates it is stamped with the server's clock**, not the session's `updatedAt`. Older sessions sent after it are ignored. So upload newest first (`abssession_sort_for_upload`).
+- Newest-wins compares the R1's clock with the server's and other devices'. A wrong R1 clock breaks it, so do not record sessions until the clock is set (Task 8).
+- A session whose `currentTime` reaches the end marks the book finished (the library's "mark as finished" rule).
+- A newer session at an earlier position clears the finished flag. That is why Task 8 only records sessions after real playback.
 
 ## Files
 
@@ -254,6 +261,7 @@ Verify in the simulator against a real server: download a multi-file book, kill 
 **Files:** modify `src/system/playback/audiobook.c` (position notes around line 500–512, finish at 488); create `src/system/abs/abssync.h/.c` (session part).
 
 - `abssync_on_position(const char *file_path, double seconds, bool playing)`: called from `audiobook_note_position` / the save path. It finds the book folder, `absmap_load`s it (cache the last one), and returns at once if there is no sidecar.
+- Do not record sessions while the system clock is unset (year before 2025, for example, after a battery drain). Check how `src/gui/settings/timeset.c` and the Wi-Fi time sync report this.
 - Only start a session once the player has actually played this book for at least 5 s since it was opened. This avoids sending a stale position that would un-finish a finished book.
 - Tick the open session with the book position from `absmap_to_book` and the listened time. Do not count time while paused, and divide by playback speed (`audiobook_speed()`) for `time_listening`.
 - On pause/stop/book change/midnight: close the session, `abssession_queue_put`, write `<config>/audiobookshelf.progress` (`itemId updatedAtMs`), and wake the sync worker.
@@ -268,7 +276,7 @@ Test: extend `test_abssession.c` with the 5-second gate and the speed adjustment
 
 Worker thread, woken by condition variable or every 60 s:
 1. Do nothing unless enabled, a key exists, and `wifi_get_status().state == WIFI_STATE_CONNECTED`.
-2. **Upload:** load the queue. Send in batches of 20 with `absapi_post_sessions`. Remove ids whose result has `success`. Leave failures queued. On network error or 5xx, back off 30 s, doubling to a 15 min cap, reset on Wi-Fi reconnect. On 401, stop and set the status to "key rejected". On another 4xx for one session, keep it but skip it for 6 h, and drop it after 5 tries with a log line.
+2. **Upload:** load the queue, `abssession_sort_for_upload` (newest first), and send in batches of 20 with `absapi_post_sessions`. Remove ids whose result has `success`. Leave failures queued. On network error or 5xx, back off 30 s, doubling to a 15 min cap, reset on Wi-Fi reconnect. On 401, stop and set the status to "key rejected". On another 4xx for one session, keep it but skip it for 6 h, and drop it after 5 tries with a log line.
 3. **Pull** (after each successful upload, and on Wi-Fi connect): for each downloaded book (folders with a complete sidecar), `GET /api/me/progress/:id`. If the server `lastUpdate` > the local `audiobookshelf.progress` time for that item, and the book is not the one currently loaded in the player:
    - `isFinished`: `audiobookdb_mark_finished` on the book.
    - Otherwise: `absmap_from_book` → `audiobookdb_save_position(book, file, seconds)`. Then record the server `lastUpdate` locally.
@@ -306,7 +314,8 @@ Needs an Audiobookshelf server (v2.26+) and an API key (Settings → API Keys, a
 - [ ] Listen 2 min offline → reconnect → the server shows the new position and the listening time in stats.
 - [ ] Listen on another device → reconnect the R1 → the R1 resume point moves to the server position.
 - [ ] Listen offline on the R1 *after* the other device → reconnect → the R1 position wins on the server.
-- [ ] Finishing a book on the R1 marks it finished on the server (see Task 8 note).
+- [x] Finishing a book marks it finished on the server (probe, 2026-12-21).
+- [ ] Same, from real playback on the R1.
 - [ ] A finished book opened but not played does not become unfinished on the server.
 - [ ] Wi-Fi stays up while the queue uploads, and parks afterwards (power.c).
 - [ ] Replace the hand-written fixtures with captured responses and rerun `make abs-test`.

@@ -36,6 +36,16 @@ void abssession_begin(abs_session_t *s, const abs_book_t *b, double book_seconds
 // Moves the session to `book_seconds`, adding `listened` seconds of listening.
 void abssession_tick(abs_session_t *s, double book_seconds, double listened, long long now_ms);
 
+// Orders sessions newest first (by updated_at_ms), the order to upload them in.
+//
+// When a book has no progress on the server yet, the first session uploaded
+// creates it, and the server stamps it with its own clock, not the session's
+// updatedAt. Every session sent after that in the same batch then looks older
+// than the progress and is ignored. Newest first makes the one that creates
+// the progress the one whose position should win; when progress already
+// exists the order makes no difference.
+void abssession_sort_for_upload(abs_session_t *list, int n);
+
 // One session as the server's local session object. malloc'd; NULL on failure.
 char *abssession_to_json(const abs_session_t *s);
 

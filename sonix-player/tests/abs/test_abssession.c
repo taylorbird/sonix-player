@@ -118,7 +118,24 @@ static void test_queue(void) {
 	CHECK(abssession_queue_remove("/nonexistent-dir-for-test/q", gone, 2));
 }
 
+static void test_upload_order(void) {
+	abs_book_t b;
+	book(&b);
+	abs_session_t s[4];
+	abssession_begin(&s[0], &b, 0, 2000);
+	abssession_begin(&s[1], &b, 0, 9000);
+	abssession_begin(&s[2], &b, 0, 1000);
+	abssession_begin(&s[3], &b, 0, 5000);
+	abssession_sort_for_upload(s, 4);
+	CHECK(s[0].updated_at_ms == 9000);
+	CHECK(s[1].updated_at_ms == 5000);
+	CHECK(s[2].updated_at_ms == 2000);
+	CHECK(s[3].updated_at_ms == 1000);
+	abssession_sort_for_upload(s, 0); // nothing to do, must not crash
+}
+
 int main(void) {
+	test_upload_order();
 	test_accumulate();
 	test_json();
 	test_queue();
