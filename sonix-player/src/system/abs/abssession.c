@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "src/system/abs/absjson.h"
@@ -146,8 +147,20 @@ static bool parse_line(const char *line, abs_session_t *s) {
 // appended at the end. The file is rewritten through a rename.
 typedef bool (*line_cb)(const abs_session_t *s, void *user);
 
+// True when the queue file is there, whether or not it can be read.
+static bool queue_exists(const char *path) {
+	struct stat st;
+	return stat(path, &st) == 0;
+}
+
 static bool rewrite(const char *path, line_cb keep, void *user, const abs_session_t *extra) {
 	char *text = abs_read_file(path, QUEUE_LIMIT);
+	if (!text && queue_exists(path)) {
+		// Unreadable or oversized: rewriting it from nothing would throw away
+		// every session waiting in it.
+		fprintf(stderr, "abssession: cannot read %s; leaving it as it is\n", path);
+		return false;
+	}
 	absbuf_t o;
 	absbuf_init(&o);
 	absbuf_printf(&o, "%s", "");
@@ -203,11 +216,9 @@ static bool keep_unlisted(const abs_session_t *s, void *user) {
 }
 
 bool abssession_queue_remove(const char *path, const char *const *ids, int n) {
-	char *probe = abs_read_file(path, QUEUE_LIMIT);
-	if (!probe) {
+	if (!queue_exists(path)) {
 		return true;
 	}
-	free(probe);
 	id_set_t set = {ids, n};
 	return rewrite(path, keep_unlisted, &set, NULL);
 }

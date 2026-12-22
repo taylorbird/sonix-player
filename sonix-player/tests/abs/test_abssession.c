@@ -134,7 +134,38 @@ static void test_upload_order(void) {
 	abssession_sort_for_upload(s, 0); // nothing to do, must not crash
 }
 
+// A queue that exists but cannot be read (here: past the size limit) must be
+// left alone, never replaced by just the new session.
+static void test_unreadable_queue_kept(void) {
+	const char *dir = test_tmpdir();
+	char path[512];
+	snprintf(path, sizeof(path), "%s/audiobookshelf.sessions", dir);
+	FILE *f = fopen(path, "wb");
+	CHECK(f != NULL);
+	static char junk[1024 * 1024];
+	memset(junk, 'x', sizeof(junk));
+	for (int i = 0; i < 5; i++) {
+		fwrite(junk, 1, sizeof(junk), f);
+	}
+	fclose(f);
+	abs_book_t b;
+	book(&b);
+	abs_session_t s;
+	abssession_begin(&s, &b, 0, 1000);
+	CHECK(!abssession_queue_put(path, &s));
+	const char *ids[] = {s.id};
+	CHECK(!abssession_queue_remove(path, ids, 1));
+	f = fopen(path, "rb");
+	CHECK(f != NULL);
+	if (f) {
+		fseek(f, 0, SEEK_END);
+		CHECK(ftell(f) == 5L * 1024 * 1024); // untouched
+		fclose(f);
+	}
+}
+
 int main(void) {
+	test_unreadable_queue_kept();
 	test_upload_order();
 	test_accumulate();
 	test_json();

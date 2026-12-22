@@ -39,7 +39,8 @@ absapi_result_t absapi_me(const absapi_conn_t *c, char *username, size_t size);
 
 absapi_result_t absapi_libraries(const absapi_conn_t *c, abs_library_t *out, int max, int *count);
 
-// One page (0-based) of a library, sorted by title.
+// One page (0-based) of a library, sorted by title. `out` must hold
+// `per_page` entries.
 absapi_result_t absapi_items_page(const absapi_conn_t *c, const char *library_id, int page, int per_page, abs_item_summary_t *out, int *count, int *total);
 
 absapi_result_t absapi_item(const absapi_conn_t *c, const char *item_id, abs_book_t *out);
