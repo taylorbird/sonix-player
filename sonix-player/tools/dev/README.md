@@ -31,6 +31,23 @@ To see the window (not yet tried), install XQuartz, enable "Allow connections fr
 clients" in its settings, run `xhost +localhost`, and add
 `-e DISPLAY=host.docker.internal:0` to `docker run` (drop `SDL_VIDEODRIVER`).
 
+## Device build
+
+```sh
+sonix-player/tools/dev/build-target.sh
+```
+
+This builds `sonix_player` for the players and copies it, with
+`sonix_launch`, to `sonix-player/build_test/`. It builds on a Docker volume,
+because the toolchain's glibc build needs a case-sensitive filesystem and the
+macOS default is not one. The first run builds the MIPS toolchain and takes a
+long time. Later runs copy the tracked and new files across and rebuild what
+changed.
+
+To try the binary on a player without flashing, use **Run dev build from
+microSD** (see the main README): copy `build_test/sonix_player` to the root of
+the card and reboot.
+
 ## Unit tests
 
 `make abs-test` (in `sonix-player/`) builds plain C tests against libc only.
