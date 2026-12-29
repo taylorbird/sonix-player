@@ -11,16 +11,22 @@
 # Usage: sonix-player/tools/dev/build-target.sh   (from anywhere)
 set -e
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
+# Shown after the build number in About, so the build running on a player can
+# be told from the installed one. "-dirty" marks uncommitted changes.
+build_id=$(git -C "$repo" describe --always --dirty)
 
-docker run --rm -v "$repo":/src -v sonix-build:/build sonix-dev sh -c '
+docker run --rm -e SONIX_BUILD_ID="$build_id" -v "$repo":/src -v sonix-build:/build sonix-dev sh -c '
 	set -e
 	mkdir -p /build/sonix
 	cd /src
 	git -c safe.directory="*" ls-files -z --cached --others --exclude-standard |
 		rsync -a --from0 --files-from=- /src/ /build/sonix/
 	cd /build/sonix/sonix-player
+	# make does not see a change of flags; the one file that uses the id must
+	# be rebuilt for each build.
+	touch src/gui/settings/systempage.c
 	make target -j"$(nproc)"
 	mkdir -p /src/sonix-player/build_test
 	cp sonix_player sonix_launch /src/sonix-player/build_test/
 '
-echo "Device binary: $repo/sonix-player/build_test/sonix_player"
+echo "Device binary: $repo/sonix-player/build_test/sonix_player (build $build_id)"

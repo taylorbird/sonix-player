@@ -58,6 +58,11 @@ endif
 #                               or offset wider than 32 bits, which an exFAT
 #                               card produces routinely.
 CFLAGS = -O3 -g -Wall -MMD -MP -D_FILE_OFFSET_BITS=64 -I. -I$(LVGL_DIR) -DLV_CONF_INCLUDE_SIMPLE=1 -DGB_CORE=1
+# Set by tools/dev/build-target.sh to the commit a dev build comes from, which
+# About then shows after the build number. Unset for release builds.
+ifneq ($(SONIX_BUILD_ID),)
+CFLAGS += -DSONIX_BUILD_ID='"$(SONIX_BUILD_ID)"'
+endif
 # On the host the audio libraries are the system ones (libopusfile-dev,
 # libwavpack-dev); on the target they are the ones this Makefile builds below.
 # opusfile.h includes <opus_multistream.h> unprefixed, so the opus/ directory

@@ -284,7 +284,17 @@ static void build_sysinfo_page(gui_config_t *cfg) {
 	lv_obj_t *build_value = NULL;
 	settingsrow_add(container, "system_build_number", &build_value, build_tapped_cb, NULL);
 	const char *build = sysinfo_build_version();
+#ifdef SONIX_BUILD_ID
+	// A dev build (tools/dev/build-target.sh) names the commit it was built
+	// from. The build number comes from the firmware's system-info.json, so
+	// without this a binary run from the microSD card looks exactly like the
+	// installed one.
+	char build_text[96];
+	snprintf(build_text, sizeof(build_text), "%s \xC2\xB7 %s", build[0] ? build : "\xE2\x80\x94", SONIX_BUILD_ID);
+	lv_label_set_text(build_value, build_text);
+#else
 	lv_label_set_text(build_value, build[0] ? build : "\xE2\x80\x94");
+#endif
 
 	lv_obj_add_event_cb(sysinfo_screen, sysinfo_loaded_cb, LV_EVENT_SCREEN_LOADED, NULL);
 	switcher_attach_back_gesture(sysinfo_screen);
