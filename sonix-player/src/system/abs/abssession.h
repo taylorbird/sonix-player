@@ -84,6 +84,16 @@ abs_track_action_t abstracker_tick(abs_tracker_t *t, const abs_book_t *b, double
 // ABS_TRACK_CLOSE when there was one.
 abs_track_action_t abstracker_close(abs_tracker_t *t, long long now_ms);
 
+// How far apart (seconds) the server's place and the player's must be before
+// the player asks whether to jump.
+#define ABS_OFFER_MIN_GAP 30.0
+
+// Whether to offer the server's place when a book starts playing: the server's
+// progress was saved after the last change made on this player
+// (`server_ms` > `local_ms`), it is not a finished mark, and it is at least
+// ABS_OFFER_MIN_GAP from where the player stands.
+bool abs_offer_jump(long long server_ms, long long local_ms, bool server_finished, double server_pos, double local_pos);
+
 // One session as the server's local session object. malloc'd; NULL on failure.
 char *abssession_to_json(const abs_session_t *s);
 

@@ -153,6 +153,122 @@ static void handle(abs_track_action_t a) {
 	}
 }
 
+// --- the "server is ahead" check ---
+
+// Asked again when play resumes after a pause this long: the place may have
+// moved on another device meanwhile.
+#define RECHECK_AFTER_MS 60000
+// How long a start waits for the server's answer before going ahead.
+#define PEEK_WAIT_MS 10000
+
+typedef enum { PEEK_NONE, PEEK_WAITING, PEEK_DONE } peek_state_t;
+
+// Shared with the worker, under `files_lock`.
+static struct {
+	peek_state_t state;
+	char item_id[ABS_ID_MAX];
+	bool ok;
+	abs_progress_t p;
+} peek;
+
+// GUI thread only.
+static long long peek_asked_ms;
+static long long last_playing_ms;
+static bool holding; // an offer is out: no sessions until it is answered
+static abssync_offer_t offer;
+
+bool abssync_offer(abssync_offer_t *out) {
+	if (!holding) {
+		return false;
+	}
+	*out = offer;
+	return true;
+}
+
+void abssync_answer(bool jumped) {
+	if (!holding) {
+		return;
+	}
+	holding = false;
+	pthread_mutex_lock(&files_lock);
+	map_set_locked(offer.item_id, offer.server_ms);
+	pthread_mutex_unlock(&files_lock);
+	// After a jump the old place is not "listened": the next session starts
+	// from where playback now is.
+	memset(&tracker, 0, sizeof(tracker));
+	last_playing_ms = now_ms();
+	printf("abssync: %s: %s\n", offer.title, jumped ? "jumped to the server's place" : "kept the player's place");
+}
+
+// Returns true while the start of a session must wait: the server's place is
+// being read, or an offer is on screen.
+static bool peek_holds(bool playing, double book_seconds) {
+	long long now = now_ms();
+	bool starting = playing && !tracker.open && (last_playing_ms == 0 || now - last_playing_ms > RECHECK_AFTER_MS);
+	if (playing) {
+		last_playing_ms = now;
+	}
+	if (holding) {
+		return true;
+	}
+
+	pthread_mutex_lock(&files_lock);
+	if (starting && peek.state == PEEK_NONE) {
+		peek.state = PEEK_WAITING;
+		snprintf(peek.item_id, sizeof(peek.item_id), "%s", current.item_id);
+		peek_asked_ms = now;
+		pthread_mutex_unlock(&files_lock);
+		abs_wake();
+		return true;
+	}
+	peek_state_t state = peek.state;
+	bool ok = peek.ok;
+	abs_progress_t p = peek.p;
+	bool same_book = strcmp(peek.item_id, current.item_id) == 0;
+	if (state == PEEK_DONE || (state == PEEK_WAITING && now - peek_asked_ms > PEEK_WAIT_MS)) {
+		peek.state = PEEK_NONE; // answered, or too slow to wait for
+	}
+	long long local = map_get_locked(current.item_id);
+	pthread_mutex_unlock(&files_lock);
+
+	if (state == PEEK_WAITING) {
+		return now - peek_asked_ms <= PEEK_WAIT_MS;
+	}
+	if (state == PEEK_DONE && ok && same_book && abs_offer_jump(p.last_update_ms, local, p.is_finished, p.current_time, book_seconds)) {
+		holding = true;
+		offer.serial++;
+		snprintf(offer.item_id, sizeof(offer.item_id), "%s", current.item_id);
+		snprintf(offer.title, sizeof(offer.title), "%s", current.title);
+		snprintf(offer.dir, sizeof(offer.dir), "%s", seen_dir);
+		offer.server_pos = p.current_time;
+		offer.server_ms = p.last_update_ms;
+		printf("abssync: %s: the server is at %.0f s, the player at %.0f s\n", current.title, p.current_time, book_seconds);
+		return true;
+	}
+	return false;
+}
+
+// The worker's half: reads the server's place when one is asked for.
+static void peek_serve(const absapi_conn_t *c) {
+	pthread_mutex_lock(&files_lock);
+	bool asked = peek.state == PEEK_WAITING;
+	char id[ABS_ID_MAX];
+	snprintf(id, sizeof(id), "%s", peek.item_id);
+	pthread_mutex_unlock(&files_lock);
+	if (!asked) {
+		return;
+	}
+	abs_progress_t p;
+	absapi_result_t r = absapi_progress(c, id, &p);
+	pthread_mutex_lock(&files_lock);
+	if (peek.state == PEEK_WAITING && strcmp(peek.item_id, id) == 0) {
+		peek.ok = r == ABSAPI_OK;
+		peek.p = p;
+		peek.state = PEEK_DONE;
+	}
+	pthread_mutex_unlock(&files_lock);
+}
+
 void abssync_note(const char *file, double seconds, double total, bool playing) {
 	if (!file || !file[0]) {
 		return;
@@ -173,8 +289,12 @@ void abssync_note(const char *file, double seconds, double total, bool playing) 
 		memset(&tracker, 0, sizeof(tracker));
 		snprintf(seen_dir, sizeof(seen_dir), "%s", dir);
 		ours = absmap_load(dir, &current) && current.complete;
+		// A question about the last book no longer applies to this one.
+		holding = false;
+		last_playing_ms = 0;
 		pthread_mutex_lock(&files_lock);
 		snprintf(playing_dir, sizeof(playing_dir), "%s", ours ? dir : "");
+		peek.state = PEEK_NONE;
 		pthread_mutex_unlock(&files_lock);
 	}
 	if (!ours) {
@@ -198,6 +318,9 @@ void abssync_note(const char *file, double seconds, double total, bool playing) 
 	bool last_file = current.track_count > 0 && strcmp(current.tracks[current.track_count - 1].file, name) == 0;
 	if (last_file && total > FINISH_MARGIN && seconds >= total - FINISH_MARGIN) {
 		book_seconds = current.duration; // the end: the server marks it finished
+	}
+	if (peek_holds(playing, book_seconds)) {
+		return; // nothing recorded until the server's place has been weighed
 	}
 	handle(abstracker_tick(&tracker, &current, book_seconds, playing, now_ms()));
 }
@@ -357,6 +480,7 @@ void abssync_work(void) {
 	if (!abs_conn(&c)) {
 		return;
 	}
+	peek_serve(&c); // first: a listener may be waiting on it
 	upload(&c);
 	pull(&c);
 }

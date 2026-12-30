@@ -231,7 +231,23 @@ static void test_tracker_session(void) {
 	CHECK(abstracker_close(&t, 211000) == ABS_TRACK_NONE);
 }
 
+static void test_offer_jump(void) {
+	// Server newer and far enough away: ask.
+	CHECK(abs_offer_jump(5000, 1000, false, 900.0, 120.0));
+	// Server not newer than the last change here: this player's place stands.
+	CHECK(!abs_offer_jump(1000, 1000, false, 900.0, 120.0));
+	CHECK(!abs_offer_jump(900, 1000, false, 900.0, 120.0));
+	// Newer but within 30 s of where the player is: not worth a question.
+	CHECK(!abs_offer_jump(5000, 1000, false, 140.0, 120.0));
+	CHECK(abs_offer_jump(5000, 1000, false, 90.0, 120.0)); // behind by 30 s counts
+	// Finished elsewhere: no offer in this version.
+	CHECK(!abs_offer_jump(5000, 1000, true, 900.0, 120.0));
+	// Nothing known here yet (never synced): any newer server place is newer.
+	CHECK(abs_offer_jump(5000, 0, false, 900.0, 0.0));
+}
+
 int main(void) {
+	test_offer_jump();
 	test_tracker_gate();
 	test_tracker_session();
 	test_unreadable_queue_kept();

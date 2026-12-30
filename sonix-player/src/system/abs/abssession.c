@@ -106,6 +106,14 @@ abs_track_action_t abstracker_tick(abs_tracker_t *t, const abs_book_t *b, double
 	return ABS_TRACK_NONE;
 }
 
+bool abs_offer_jump(long long server_ms, long long local_ms, bool server_finished, double server_pos, double local_pos) {
+	if (server_finished || server_ms <= local_ms) {
+		return false;
+	}
+	double gap = server_pos - local_pos;
+	return gap >= ABS_OFFER_MIN_GAP || gap <= -ABS_OFFER_MIN_GAP;
+}
+
 static int newest_first(const void *a, const void *b) {
 	long long x = ((const abs_session_t *)a)->updated_at_ms, y = ((const abs_session_t *)b)->updated_at_ms;
 	return x < y ? 1 : x > y ? -1 : 0;

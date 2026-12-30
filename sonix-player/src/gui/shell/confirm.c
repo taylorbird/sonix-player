@@ -35,6 +35,8 @@ void confirm_close(void) {
 
 // The action runs one tick after the card is down, so a callback that loads
 // another screen never does it from under the dialog it was opened by.
+bool confirm_is_open(void) { return veil && !lv_obj_is_hidden(veil); }
+
 static void run_pending_cb(void *unused) {
 	(void)unused;
 	void (*action)(void *) = pending_action;

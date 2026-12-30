@@ -24,4 +24,8 @@ void confirm_notice(const char *title, const char *message);
 
 void confirm_close(void);
 
+// Whether the card is on screen. A caller that must know the question was
+// dismissed without its action (the card has no cancel callback) watches this.
+bool confirm_is_open(void);
+
 #endif /* CONFIRM_H */

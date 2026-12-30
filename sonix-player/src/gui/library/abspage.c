@@ -17,6 +17,7 @@
 #include "src/gui/shell/toast.h"
 #include "src/system/abs/abs.h"
 #include "src/system/abs/absdl.h"
+#include "src/system/abs/abssync.h"
 #include "src/system/core/lang.h"
 #include "src/system/library/audiobookdb.h"
 #include "src/system/playback/audiobook.h"
@@ -419,8 +420,59 @@ static void book_row_cb(lv_event_t *e) {
 	switch_screen(book_screen);
 }
 
+// --- "server is ahead": the question, from whichever screen is showing ---
+
+static unsigned offer_shown;
+static bool offer_open;
+static abssync_offer_t offer_now;
+
+static void format_clock(double secs, char *out, size_t size) {
+	long s = (long)(secs + 0.5);
+	snprintf(out, size, "%ld:%02ld:%02ld", s / 3600, (s / 60) % 60, s % 60);
+}
+
+static void jump_cb(void *user) {
+	(void)user;
+	static abs_book_t b;
+	int track = 0;
+	double secs = 0;
+	char key[512];
+	if (absmap_load(offer_now.dir, &b) && absmap_from_book(&b, offer_now.server_pos, &track, &secs)) {
+		char file[1536];
+		snprintf(file, sizeof(file), "%s/%s", offer_now.dir, b.tracks[track].file);
+		if (audiobookdb_book_for_file(file, key, sizeof(key))) {
+			audiobooks_play_at(key, file, secs);
+		}
+	}
+	abssync_answer(true);
+}
+
+static void offer_tick(void) {
+	abssync_offer_t o;
+	if (!abssync_offer(&o)) {
+		offer_open = false;
+		return;
+	}
+	if (o.serial != offer_shown) {
+		offer_shown = o.serial;
+		offer_now = o;
+		offer_open = true;
+		char at[32], message[512];
+		format_clock(o.server_pos, at, sizeof(at));
+		snprintf(message, sizeof(message), tr("abs_jump_note"), o.title, at);
+		confirm_show("abs_jump_title", message, "abs_jump", jump_cb, NULL);
+		return;
+	}
+	// Dismissed without jumping: the player's place stands.
+	if (offer_open && !confirm_is_open()) {
+		offer_open = false;
+		abssync_answer(false);
+	}
+}
+
 static void tick_cb(lv_timer_t *t) {
 	(void)t;
+	offer_tick();
 	pthread_mutex_lock(&lock);
 	bool fresh = serial != seen_serial;
 	seen_serial = serial;
