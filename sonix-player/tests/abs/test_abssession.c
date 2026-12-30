@@ -164,7 +164,76 @@ static void test_unreadable_queue_kept(void) {
 	}
 }
 
+// Plays from 100 s for `secs` seconds in 1 s ticks starting at `t0`.
+static abs_track_action_t play(abs_tracker_t *t, const abs_book_t *b, double from, int secs, long long t0, int *saves) {
+	abs_track_action_t last = ABS_TRACK_NONE;
+	for (int i = 0; i <= secs; i++) {
+		last = abstracker_tick(t, b, from + i, true, t0 + i * 1000LL);
+		if (last == ABS_TRACK_SAVE && saves) {
+			(*saves)++;
+		}
+	}
+	return last;
+}
+
+static void test_tracker_gate(void) {
+	abs_book_t b;
+	book(&b);
+	abs_tracker_t t;
+	memset(&t, 0, sizeof(t));
+	// Opened and paused at once: nothing, ever.
+	CHECK(abstracker_tick(&t, &b, 300, false, 1000) == ABS_TRACK_NONE);
+	// Four seconds of play: still nothing.
+	int saves = 0;
+	play(&t, &b, 300, 4, 10000, &saves);
+	CHECK(!t.open && saves == 0);
+	// Paused before the gate: nothing to close, and the count starts over.
+	CHECK(abstracker_tick(&t, &b, 304, false, 15000) == ABS_TRACK_NONE);
+	CHECK(t.played_ms == 0);
+	// Six seconds: the session opens once five have played, counting them.
+	saves = 0;
+	play(&t, &b, 304, 6, 20000, &saves);
+	CHECK(t.open && saves == 1);
+	CHECK_NEAR(t.s.time_listening, 6);
+	CHECK_NEAR(t.s.current_time, 310);
+	CHECK(t.s.started_at_ms == 20000);
+}
+
+static void test_tracker_session(void) {
+	abs_book_t b;
+	book(&b);
+	abs_tracker_t t;
+	memset(&t, 0, sizeof(t));
+	int saves = 0;
+	// 130 s of play: one save at the gate, then one a minute.
+	play(&t, &b, 100, 130, 0, &saves);
+	CHECK(saves == 3);
+	CHECK_NEAR(t.s.time_listening, 130);
+	CHECK_NEAR(t.s.current_time, 230);
+	// A 40 s jump in the clock (suspended mid-play) adds no listening.
+	abstracker_tick(&t, &b, 231, true, 170000);
+	CHECK_NEAR(t.s.time_listening, 130);
+	// Pause: closed at the paused position.
+	CHECK(abstracker_tick(&t, &b, 232, false, 171000) == ABS_TRACK_CLOSE);
+	CHECK(!t.open);
+	CHECK_NEAR(t.s.current_time, 232);
+	CHECK(t.s.updated_at_ms == 171000);
+	// Still paused: nothing more.
+	CHECK(abstracker_tick(&t, &b, 232, false, 172000) == ABS_TRACK_NONE);
+	// Playing again: a new session, with a new id, after the gate.
+	char old_id[40];
+	snprintf(old_id, sizeof(old_id), "%s", t.s.id);
+	play(&t, &b, 232, 6, 200000, NULL);
+	CHECK(t.open && strcmp(t.s.id, old_id) != 0);
+	CHECK_NEAR(t.s.start_time, 232);
+	// Closing from outside (book changed).
+	CHECK(abstracker_close(&t, 210000) == ABS_TRACK_CLOSE);
+	CHECK(abstracker_close(&t, 211000) == ABS_TRACK_NONE);
+}
+
 int main(void) {
+	test_tracker_gate();
+	test_tracker_session();
 	test_unreadable_queue_kept();
 	test_upload_order();
 	test_accumulate();

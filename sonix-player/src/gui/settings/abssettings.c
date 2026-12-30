@@ -11,6 +11,7 @@
 #include "src/gui/shell/theme.h"
 #include "src/gui/shell/toast.h"
 #include "src/system/abs/abs.h"
+#include "src/system/abs/abssync.h"
 #include "src/system/core/lang.h"
 
 #define TICK_MS 1000
@@ -21,6 +22,7 @@ static lv_obj_t *server_value;
 static lv_obj_t *key_value;
 static lv_obj_t *account_value;
 static lv_obj_t *status_value;
+static lv_obj_t *queued_value;
 static lv_obj_t *note_label;
 
 // One entry screen per value: the server URL and the API key.
@@ -69,6 +71,7 @@ static void refresh(void) {
 	lv_label_set_text(key_value, st.has_key ? tr("abs_key_saved") : tr("abs_not_set"));
 	lv_label_set_text(account_value, st.user[0] ? st.user : "\xE2\x80\x94");
 	lv_label_set_text(status_value, state_text(&st));
+	lv_label_set_text_fmt(queued_value, "%d", abssync_queued());
 	lv_label_set_text(note_label, st.insecure ? tr("abs_note_http") : tr("abs_note"));
 }
 
@@ -172,6 +175,7 @@ static void build_page(gui_config_t *cfg) {
 	settingsrow_action(container, "abs_test_connection", test_cb, NULL);
 	settingsrow_add(container, "abs_account", &account_value, NULL, NULL);
 	settingsrow_add(container, "lastfm_status", &status_value, NULL, NULL);
+	settingsrow_add(container, "abs_queued_sessions", &queued_value, NULL, NULL);
 
 	lv_obj_t *values[] = {server_value, key_value, account_value, status_value};
 	for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {

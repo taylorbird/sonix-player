@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "src/system/abs/absjson.h"
+#include "src/system/abs/abssync.h"
 #include "src/system/core/config.h"
 #include "src/system/core/lang.h"
 #include "src/system/device/system.h"
@@ -199,8 +200,23 @@ static void *worker_main(void *arg) {
 		if (run) {
 			run_check();
 		}
+
+		// Uploads and pulls, once the server has answered and while there is
+		// a network. abssync paces itself; this only offers it the chance.
+		pthread_mutex_lock(&lock);
+		bool can_sync = enabled && server[0] && key[0] && last_ok;
+		pthread_mutex_unlock(&lock);
+		if (can_sync && abs_online()) {
+			abssync_work();
+		}
 	}
 	return NULL;
+}
+
+void abs_wake(void) {
+	pthread_mutex_lock(&lock);
+	pthread_cond_signal(&wake);
+	pthread_mutex_unlock(&lock);
 }
 
 void abs_init(void) {

@@ -56,6 +56,56 @@ void abssession_tick(abs_session_t *s, double book_seconds, double listened, lon
 	s->updated_at_ms = now_ms;
 }
 
+abs_track_action_t abstracker_close(abs_tracker_t *t, long long now_ms) {
+	t->playing = false;
+	t->played_ms = 0;
+	if (!t->open) {
+		return ABS_TRACK_NONE;
+	}
+	t->open = false;
+	abssession_tick(&t->s, t->s.current_time, 0, now_ms);
+	return ABS_TRACK_CLOSE;
+}
+
+abs_track_action_t abstracker_tick(abs_tracker_t *t, const abs_book_t *b, double book_seconds, bool playing, long long now_ms) {
+	if (!playing) {
+		if (t->open) {
+			t->s.current_time = book_seconds;
+		}
+		return abstracker_close(t, now_ms);
+	}
+
+	long long delta = t->playing ? now_ms - t->last_ms : 0;
+	if (delta < 0 || delta > ABS_TICK_GAP_MS) {
+		delta = 0; // a suspend, or the clock was set: not listening
+	}
+	t->playing = true;
+	t->last_ms = now_ms;
+
+	if (!t->open) {
+		t->played_ms += delta;
+		if (t->played_ms < ABS_ENGAGE_MS) {
+			return ABS_TRACK_NONE;
+		}
+		// Engaged: the session starts where the listening did.
+		double played = (double)t->played_ms / 1000.0;
+		double start = book_seconds - played > 0 ? book_seconds - played : 0;
+		abssession_begin(&t->s, b, start, now_ms - t->played_ms);
+		abssession_tick(&t->s, book_seconds, played, now_ms);
+		t->open = true;
+		t->played_ms = 0;
+		t->last_save_ms = now_ms;
+		return ABS_TRACK_SAVE;
+	}
+
+	abssession_tick(&t->s, book_seconds, (double)delta / 1000.0, now_ms);
+	if (now_ms - t->last_save_ms >= ABS_SAVE_EVERY_MS) {
+		t->last_save_ms = now_ms;
+		return ABS_TRACK_SAVE;
+	}
+	return ABS_TRACK_NONE;
+}
+
 static int newest_first(const void *a, const void *b) {
 	long long x = ((const abs_session_t *)a)->updated_at_ms, y = ((const abs_session_t *)b)->updated_at_ms;
 	return x < y ? 1 : x > y ? -1 : 0;

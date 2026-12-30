@@ -46,6 +46,44 @@ void abssession_tick(abs_session_t *s, double book_seconds, double listened, lon
 // exists the order makes no difference.
 void abssession_sort_for_upload(abs_session_t *list, int n);
 
+// ---------------------------------------------------------------------------
+// The tracker: turns the player's ticks into sessions.
+//
+// No session starts until the book has really played for ABS_ENGAGE_MS: a
+// book merely opened, or a finished one looked at, must not send its saved
+// position, which on the server would clear a finished mark or move a newer
+// position back. While playing, listening time is the real time between
+// ticks, a gap longer than ABS_TICK_GAP_MS (a suspend) counting as none. The
+// session is checkpointed every ABS_SAVE_EVERY_MS and closed when playback
+// pauses or stops.
+// ---------------------------------------------------------------------------
+
+#define ABS_ENGAGE_MS 5000
+#define ABS_TICK_GAP_MS 5000
+#define ABS_SAVE_EVERY_MS 60000
+
+typedef struct {
+	abs_session_t s;
+	bool open;
+	long long played_ms; // before the session opens: playing time so far
+	bool playing;		 // the last tick was a playing one
+	long long last_ms;	 // time of the last playing tick
+	long long last_save_ms;
+} abs_tracker_t;
+
+typedef enum {
+	ABS_TRACK_NONE,
+	ABS_TRACK_SAVE,	 // the session changed: put t->s in the queue
+	ABS_TRACK_CLOSE, // the session ended: put t->s in the queue, it is final
+} abs_track_action_t;
+
+// One tick of the player. `book_seconds` is the position in the whole book.
+abs_track_action_t abstracker_tick(abs_tracker_t *t, const abs_book_t *b, double book_seconds, bool playing, long long now_ms);
+
+// Ends the session now (the book changed, or the player is closing).
+// ABS_TRACK_CLOSE when there was one.
+abs_track_action_t abstracker_close(abs_tracker_t *t, long long now_ms);
+
 // One session as the server's local session object. malloc'd; NULL on failure.
 char *abssession_to_json(const abs_session_t *s);
 

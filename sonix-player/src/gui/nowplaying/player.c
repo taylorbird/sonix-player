@@ -26,6 +26,7 @@
 #include "src/gui/shell/theme.h"
 #include "src/gui/shell/toast.h"
 #include "src/gui/shell/topbar.h"
+#include "src/system/abs/abssync.h"
 #include "src/system/device/power.h"
 #include "src/system/playback/sleeptimer.h"
 #include "src/system/gearboy/gearboy.h"
@@ -4236,6 +4237,10 @@ static void update_progress(void) {
 			audiobook_note_position(state.progress_current_secs, state.progress_total_secs,
 									changed || state.status != AUDIO_STATUS_PLAYING);
 		}
+		// Listening on a book downloaded from Audiobookshelf becomes sessions
+		// for the server; any other book is ignored there.
+		abssync_note(state.current_file, state.progress_current_secs, state.progress_total_secs,
+					 state.status == AUDIO_STATUS_PLAYING);
 	}
 
 	// Where a podcast episode got to, kept per episode in the same spirit:

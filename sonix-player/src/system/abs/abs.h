@@ -71,6 +71,10 @@ const char *abs_device_id(void);
 // The directory the config file lives in, for the module's other files.
 const char *abs_config_dir(void);
 
+// Wakes the worker now rather than at its next 30 s round: a session has just
+// closed and can be uploaded.
+void abs_wake(void);
+
 // True when Wi-Fi is connected with an address (always, in the simulator).
 bool abs_online(void);
 
