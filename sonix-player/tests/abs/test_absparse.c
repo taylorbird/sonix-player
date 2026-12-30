@@ -83,7 +83,32 @@ static void test_local_all_reply(void) {
 	free(j);
 }
 
+// Numbers are padded to the width of the largest one, so the files sort by
+// name in playing order: 009, 010, 100, never 10, 100, 11.
+static void test_item_numbering(void) {
+	static char json[64 * 1024];
+	int n = snprintf(json, sizeof(json), "{\"id\":\"li_1\",\"libraryId\":\"lib_1\",\"media\":{\"metadata\":{\"title\":\"T\"},\"duration\":120,\"audioFiles\":[");
+	for (int i = 1; i <= 120; i++) {
+		n += snprintf(json + n, sizeof(json) - n, "%s{\"index\":%d,\"ino\":\"%d\",\"metadata\":{\"filename\":\"p%d.mp3\"}}", i > 1 ? "," : "", i, 1000 + i, i);
+	}
+	n += snprintf(json + n, sizeof(json) - n, "],\"tracks\":[");
+	for (int i = 1; i <= 120; i++) {
+		n += snprintf(json + n, sizeof(json) - n, "%s{\"index\":%d,\"startOffset\":%d,\"duration\":1}", i > 1 ? "," : "", i, i - 1);
+	}
+	snprintf(json + n, sizeof(json) - n, "]}}");
+	static abs_book_t b;
+	CHECK(absparse_item(json, "s", &b));
+	CHECK(b.track_count == 120);
+	CHECK_STR(b.tracks[0].file, "001 - p1.mp3");
+	CHECK_STR(b.tracks[9].file, "010 - p10.mp3");
+	CHECK_STR(b.tracks[119].file, "120 - p120.mp3");
+	for (int i = 1; i < b.track_count; i++) {
+		CHECK(strcmp(b.tracks[i - 1].file, b.tracks[i].file) < 0);
+	}
+}
+
 int main(void) {
+	test_item_numbering();
 	test_libraries();
 	test_items_page();
 	test_item();

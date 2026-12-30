@@ -98,6 +98,61 @@ bool absmap_save(const char *book_dir, const abs_book_t *b) {
 	return ok;
 }
 
+void absmap_safe_name(const char *in, const char *fallback, char *out, size_t size) {
+	if (size == 0) {
+		return;
+	}
+	out[0] = '\0';
+	const unsigned char *s = (const unsigned char *)(in ? in : "");
+	// Leading spaces and dots.
+	while (*s == ' ' || *s == '.') {
+		s++;
+	}
+	size_t n = 0;
+	while (*s) {
+		// One UTF-8 sequence (or one byte) at a time, so a cut never lands
+		// inside one.
+		size_t len = 1;
+		if (*s >= 0xC0) {
+			len = *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3 : 2;
+			for (size_t k = 1; k < len; k++) {
+				if ((s[k] & 0xC0) != 0x80) {
+					len = 1; // not valid UTF-8: take the byte alone
+					break;
+				}
+			}
+		}
+		if (n + len >= size) {
+			break;
+		}
+		if (len == 1) {
+			unsigned char c = *s;
+			bool bad = c < 0x20 || c == 0x7F || strchr("/\\:*?\"<>|", c) != NULL;
+			out[n++] = bad ? '_' : (char)c;
+		} else {
+			memcpy(out + n, s, len);
+			n += len;
+		}
+		s += len;
+	}
+	// Trailing spaces and dots: Windows, and some FAT drivers, refuse them.
+	while (n && (out[n - 1] == ' ' || out[n - 1] == '.')) {
+		n--;
+	}
+	out[n] = '\0';
+	if (!n) {
+		snprintf(out, size, "%s", fallback ? fallback : "_");
+	}
+}
+
+bool absmap_book_dir(const char *root, const abs_book_t *b, char *out, size_t size) {
+	// 120 bytes a part keeps a full path well inside FAT's limits.
+	char author[121], title[121];
+	absmap_safe_name(b->author, "Unknown author", author, sizeof(author));
+	absmap_safe_name(b->title, b->item_id, title, sizeof(title));
+	return snprintf(out, size, "%s/%s/%s", root, author, title) < (int)size;
+}
+
 double absmap_to_book(const abs_book_t *b, const char *file, double seconds) {
 	if (!file) {
 		return -1;

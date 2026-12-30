@@ -122,10 +122,15 @@ static void make_device_id(void) {
 	config_save();
 }
 
-static bool wifi_up(void) {
+bool abs_online(void) {
+#ifdef HOST_BUILD
+	// The simulator has no Wi-Fi of its own, but its host has a network.
+	return true;
+#else
 	wifi_status_t w;
 	wifi_get_status(&w);
 	return w.state == WIFI_STATE_CONNECTED && w.ip[0];
+#endif
 }
 
 static void run_check(void) {
@@ -138,7 +143,7 @@ static void run_check(void) {
 	absapi_result_t r = ABSAPI_REFUSED;
 	if (!ready) {
 		snprintf(why, sizeof(why), "%s", tr("abs_not_set_up"));
-	} else if (!wifi_up()) {
+	} else if (!abs_online()) {
 		snprintf(why, sizeof(why), "%s", tr("enable_wi_fi_first"));
 		r = ABSAPI_RETRY;
 	} else {
@@ -187,7 +192,7 @@ static void *worker_main(void *arg) {
 		// Retry a check that failed for want of a connection, once there is
 		// one. A rejected key waits for the user.
 		bool retry = !check_requested && enabled && server[0] && key[0] && !last_ok && !last_rejected;
-		bool run = check_requested || (retry && wifi_up());
+		bool run = check_requested || (retry && abs_online());
 		check_requested = false;
 		checking = run;
 		pthread_mutex_unlock(&lock);

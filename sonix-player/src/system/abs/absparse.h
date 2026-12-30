@@ -47,7 +47,9 @@ int absparse_items_page(const char *json, abs_item_summary_t *out, int max, int 
 // GET /api/items/:id?expanded=1. Fills the book with its track table: each
 // media.tracks entry matched by index to its media.audioFiles entry for the
 // inode and file name. Files the server excludes (index -1) are left out. The
-// local file name is "<NN> - <server file name>". `server` is stored as given.
+// local file name is "<NN> - <server file name>", the number padded to the
+// width of the largest index so names sort in playing order. `server` is
+// stored as given.
 // `complete` is left false.
 bool absparse_item(const char *json, const char *server, abs_book_t *out);
 

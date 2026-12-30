@@ -56,6 +56,7 @@
 #include "src/system/streaming/streamkeys.h"
 #include "src/system/lastfm/lastfm.h"
 #include "src/system/abs/abs.h"
+#include "src/system/abs/absdl.h"
 #include "src/system/listenbrainz/listenbrainz.h"
 #include "src/system/library/library.h"
 #include "src/system/library/playcount.h"
@@ -2165,6 +2166,10 @@ int main(int argc, char **argv) {
 		// And the radio's own: the starred stations and the last few played.
 		radio_store_open(db_root);
 	}
+
+	// After the card and the audiobook index: it resumes downloads left
+	// unfinished on the card, and rescans the index when one completes.
+	absdl_init();
 
 	// TLS, so an https:// station can be opened at all. Warmed up here rather
 	// than on first use for two reasons: the first call parses a ~200 KB

@@ -56,4 +56,14 @@ double absmap_to_book(const abs_book_t *b, const char *file, double seconds);
 // tracks.
 bool absmap_from_book(const abs_book_t *b, double book_seconds, int *track_out, double *seconds_out);
 
+// A title or author made safe as one folder name on a FAT32 or exFAT card:
+// characters those refuse (/ \ : * ? " < > |) and control characters become
+// '_', leading and trailing spaces and dots go, and the result is cut to fit
+// `size` without splitting a UTF-8 sequence. `fallback` when nothing is left.
+void absmap_safe_name(const char *in, const char *fallback, char *out, size_t size);
+
+// <root>/<author>/<title> for a book, each part made safe. False if it does
+// not fit.
+bool absmap_book_dir(const char *root, const abs_book_t *b, char *out, size_t size);
+
 #endif /* ABSMAP_H */

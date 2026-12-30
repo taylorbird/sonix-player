@@ -170,6 +170,14 @@ typedef struct {
 // fails, or the status is not 200.
 bool http_stream_open(http_stream_t *st, const char *url, int timeout_secs);
 
+// The same, for a download from an API: `extra_headers` (lines ending in
+// "\r\n", e.g. "Authorization: ...\r\nRange: bytes=100-\r\n") are sent with
+// the request, and a 206 Partial Content counts as success as well as a 200.
+// The headers are sent only to the host of `url`, never to a host a redirect
+// leads to. `status_out` (may be NULL) gets the last status code seen.
+bool http_stream_open_ex(http_stream_t *st, const char *url, const char *extra_headers, int timeout_secs,
+						 int *status_out);
+
 // Reads up to `len` bytes of *audio* into buf: any ICY metadata blocks in the
 // way are consumed and parsed out, never handed to the caller. Returns the
 // number of bytes read, 0 at end of stream, -1 on error.

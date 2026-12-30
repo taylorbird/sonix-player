@@ -867,8 +867,8 @@ static conn_t stream_conn(http_stream_t *st) {
 	return c;
 }
 
-static bool stream_open_once(http_stream_t *st, const char *url, int timeout_secs, int *status_out,
-							 char *location, size_t location_size) {
+static bool stream_open_once(http_stream_t *st, const char *url, const char *extra_headers, int timeout_secs,
+							 int *status_out, char *location, size_t location_size) {
 	url_t u;
 	if (!url_parse(url, &u)) {
 		return false;
@@ -897,8 +897,9 @@ static bool stream_open_once(http_stream_t *st, const char *url, int timeout_sec
 					 "User-Agent: " HTTP_USER_AGENT "\r\n"
 					 "Icy-MetaData: 1\r\n"
 					 "Accept: */*\r\n"
+					 "%s"
 					 "\r\n",
-					 u.path, host_header);
+					 u.path, host_header, extra_headers ? extra_headers : "");
 	// As above: snprintf returns what it would have written, not what it did.
 	if (n <= 0 || (size_t)n >= sizeof(request) || !conn_write_all(&conn, request, (size_t)n)) {
 		conn_close(&conn);
@@ -915,7 +916,9 @@ static bool stream_open_once(http_stream_t *st, const char *url, int timeout_sec
 		conn_close(&conn);
 		return false;
 	}
-	if (status != 200) {
+	// 206 answers a Range request, which only a caller with extra headers can
+	// have made.
+	if (status != 200 && !(status == 206 && extra_headers)) {
 		conn_close(&conn);
 		return false;
 	}
@@ -950,6 +953,14 @@ static bool stream_open_once(http_stream_t *st, const char *url, int timeout_sec
 }
 
 bool http_stream_open(http_stream_t *st, const char *url, int timeout_secs) {
+	return http_stream_open_ex(st, url, NULL, timeout_secs, NULL);
+}
+
+bool http_stream_open_ex(http_stream_t *st, const char *url, const char *extra_headers, int timeout_secs,
+						 int *status_out) {
+	if (status_out) {
+		*status_out = 0;
+	}
 	if (!st || !url) {
 		return false;
 	}
@@ -959,11 +970,25 @@ bool http_stream_open(http_stream_t *st, const char *url, int timeout_secs) {
 
 	char current[2600];
 	snprintf(current, sizeof(current), "%s", url);
+	url_t first;
+	bool have_first = url_parse(url, &first);
 
 	for (int hop = 0; hop <= HTTP_MAX_REDIRECTS; hop++) {
 		int status = 0;
 		char location[2048] = "";
-		if (stream_open_once(st, current, timeout_secs, &status, location, sizeof(location))) {
+		// The extra headers carry credentials: they go to the host the caller
+		// named and to no other, however the redirects run.
+		const char *headers = NULL;
+		url_t here;
+		if (extra_headers && have_first && url_parse(current, &here) && strcmp(here.host, first.host) == 0 &&
+			here.port == first.port) {
+			headers = extra_headers;
+		}
+		bool opened = stream_open_once(st, current, headers, timeout_secs, &status, location, sizeof(location));
+		if (status_out) {
+			*status_out = status;
+		}
+		if (opened) {
 			return true;
 		}
 		if (status < 300 || status >= 400 || !location[0]) {

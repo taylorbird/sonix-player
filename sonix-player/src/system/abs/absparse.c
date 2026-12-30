@@ -135,10 +135,26 @@ bool absparse_item(const char *json, const char *server, abs_book_t *out) {
 			if (!tr->ino[0] || !name[0] || strchr(name, '/')) {
 				continue;
 			}
-			snprintf(tr->file, sizeof(tr->file), "%02d - %s", index, name);
+			snprintf(tr->file, sizeof(tr->file), "%s", name); // numbered below
 			tr->start_offset = num(&doc, t, "startOffset");
 			tr->duration = num(&doc, t, "duration");
 			out->track_count++;
+		}
+		// Number the files with as many digits as the largest index needs (two
+		// at least), so that sorting by name keeps them in playing order.
+		int width = 2;
+		for (int i = 0; i < out->track_count; i++) {
+			int digits = 1;
+			for (int v = out->tracks[i].index; v >= 10; v /= 10) {
+				digits++;
+			}
+			width = digits > width ? digits : width;
+		}
+		for (int i = 0; i < out->track_count; i++) {
+			char name[200];
+			// The name was read into 200 bytes above, so this keeps all of it.
+			snprintf(name, sizeof(name), "%.199s", out->tracks[i].file);
+			snprintf(out->tracks[i].file, sizeof(out->tracks[i].file), "%0*d - %s", width, out->tracks[i].index, name);
 		}
 		ok = out->item_id[0] && out->track_count > 0;
 	}

@@ -84,7 +84,43 @@ static void test_round_trip(void) {
 	CHECK(!absmap_load("/nonexistent-dir-for-test", &none));
 }
 
+static void test_safe_name(void) {
+	char out[64];
+	absmap_safe_name("61 Hours: A Reacher Novel", "x", out, sizeof(out));
+	CHECK_STR(out, "61 Hours_ A Reacher Novel");
+	absmap_safe_name("AC/DC \\ \"Live\" <1> | *?", "x", out, sizeof(out));
+	CHECK_STR(out, "AC_DC _ _Live_ _1_ _ __");
+	absmap_safe_name("  ..trailing dots and spaces.. ", "x", out, sizeof(out));
+	CHECK_STR(out, "trailing dots and spaces");
+	absmap_safe_name("", "Unknown", out, sizeof(out));
+	CHECK_STR(out, "Unknown");
+	absmap_safe_name(" . ", "Unknown", out, sizeof(out));
+	CHECK_STR(out, "Unknown");
+	absmap_safe_name("Caf\xc3\xa9 \xe2\x80\x93 Ol\xc3\xa9", "x", out, sizeof(out)); // UTF-8 kept
+	CHECK_STR(out, "Caf\xc3\xa9 \xe2\x80\x93 Ol\xc3\xa9");
+	// Cut to fit without splitting a UTF-8 sequence: 5 bytes of room, so the
+	// second two-byte character does not fit and must not be half kept.
+	char small[6];
+	absmap_safe_name("ab\xc3\xa9\xc3\xa9", "x", small, sizeof(small));
+	CHECK_STR(small, "ab\xc3\xa9");
+	absmap_safe_name("tab\there\x01", "x", out, sizeof(out));
+	CHECK_STR(out, "tab_here_");
+}
+
+static void test_book_dir(void) {
+	abs_book_t b;
+	three_tracks(&b);
+	char dir[512];
+	CHECK(absmap_book_dir("/mnt/sd_0/Audiobooks/Audiobookshelf", &b, dir, sizeof(dir)));
+	CHECK_STR(dir, "/mnt/sd_0/Audiobooks/Audiobookshelf/Ann Author/A _Quoted_ Title");
+	b.author[0] = '\0';
+	CHECK(absmap_book_dir("/r", &b, dir, sizeof(dir)));
+	CHECK_STR(dir, "/r/Unknown author/A _Quoted_ Title");
+}
+
 int main(void) {
+	test_safe_name();
+	test_book_dir();
 	test_to_book();
 	test_from_book();
 	test_round_trip();
