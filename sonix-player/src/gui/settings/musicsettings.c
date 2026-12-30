@@ -19,6 +19,7 @@
 #include "src/gui/nowplaying/coverflow.h"
 #include "src/gui/settings/artistexceptions.h"
 #include "src/gui/settings/lastfmsettings.h"
+#include "src/gui/settings/abssettings.h"
 #include "src/gui/settings/listenbrainzsettings.h"
 #include "src/gui/library/medialist.h"
 #include "src/gui/shell/settingsrow.h"
@@ -1920,6 +1921,9 @@ void musicsettings_init(gui_config_t *cfg) {
 
 	listenbrainzsettings_init(cfg);
 	settingsrow_add(container, "listenbrainz", NULL, switch_screen_cb, listenbrainzsettings_screen());
+
+	abssettings_init(cfg);
+	settingsrow_add(container, "audiobookshelf", NULL, switch_screen_cb, abssettings_screen());
 
 	settingsrow_heading(container, "musicsettings_section_playback");
 	build_playback_page(cfg);
