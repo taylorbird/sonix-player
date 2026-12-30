@@ -8,6 +8,7 @@
 #include "lvgl/lvgl.h"
 
 #include "src/gui/fonts/fonts.h"
+#include "src/gui/library/abspage.h"
 #include "src/gui/library/audiobookextras.h"
 #include "src/gui/nowplaying/coverloader.h"
 #include "src/gui/nowplaying/player.h"
@@ -21,6 +22,7 @@
 #include "src/system/core/config.h"
 #include "src/system/core/lang.h"
 #include "src/system/device/power.h"
+#include "src/system/abs/abs.h"
 #include "src/system/library/audiobookdb.h"
 #include "src/system/playback/audiobook.h"
 #include "src/system/playback/device_state.h"
@@ -1016,6 +1018,7 @@ static void open_library(void) { books_open(LIST_LIBRARY, NULL, tr("audiobook_li
 static void open_series(void) { names_open(LIST_SERIES); }
 static void open_authors(void) { names_open(LIST_AUTHORS); }
 static void open_continue(void) { books_open(LIST_CONTINUE, NULL, tr("audiobook_continue")); }
+static void open_audiobookshelf(void) { abspage_open(); }
 
 static void finished_cb(lv_event_t *e) {
 	(void)e;
@@ -1048,7 +1051,12 @@ static void section_show(void) {
 		gridpage_show_no_card(section_grid, section_empty, section_show);
 		return;
 	}
-	gridpage_show_empty(section_grid, section_empty, !audiobookdb_scan_running() && audiobookdb_count() == 0);
+	// With Audiobookshelf on, the tiles stay even with nothing indexed: its
+	// tile is how the first books get onto the card.
+	abs_status_t abs;
+	abs_get_status(&abs);
+	gridpage_show_empty(section_grid, section_empty,
+						!abs.enabled && !audiobookdb_scan_running() && audiobookdb_count() == 0);
 }
 
 static void section_loaded_cb(lv_event_t *e) {
@@ -1070,6 +1078,7 @@ static void build_section_page(gui_config_t *cfg) {
 		{"audiobook_series", &icon_menu_audiobook_series, NULL, open_series},
 		{"audiobook_authors", &icon_menu_audiobook_author, NULL, open_authors},
 		{"audiobook_continue", &icon_menu_audiobook_continue, NULL, open_continue},
+		{"audiobookshelf", &icon_menu_streaming, NULL, open_audiobookshelf},
 	};
 	// The Music page's grid of two by three, so the tiles are the same size.
 	section_grid =
@@ -1622,4 +1631,5 @@ void audiobooks_init(gui_config_t *cfg) {
 	build_settings_page(cfg);
 	build_controls_page(cfg);
 	build_scan_page(cfg);
+	abspage_init(cfg);
 }

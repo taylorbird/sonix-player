@@ -57,6 +57,10 @@ const char *absdl_root(void);
 // `complete` when found.
 bool absdl_find(const char *item_id, char *dir, size_t size, bool *complete);
 
+// Every book on the card, in one pass: ids into `ids`, whether each is
+// complete into `complete`. Returns how many were written.
+int absdl_list(char (*ids)[ABS_ID_MAX], bool *complete, int max);
+
 // True while `item_id` is downloading or queued.
 bool absdl_pending(const char *item_id);
 

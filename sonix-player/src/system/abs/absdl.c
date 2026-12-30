@@ -140,6 +140,28 @@ bool absdl_find(const char *item_id, char *dir, size_t size, bool *complete) {
 	return f.found;
 }
 
+typedef struct {
+	char (*ids)[ABS_ID_MAX];
+	bool *complete;
+	int max, n;
+} list_t;
+
+static bool list_cb(const char *dir, const abs_book_t *b, void *user) {
+	(void)dir;
+	list_t *l = user;
+	snprintf(l->ids[l->n], ABS_ID_MAX, "%s", b->item_id);
+	l->complete[l->n] = b->complete;
+	return ++l->n < l->max;
+}
+
+int absdl_list(char (*ids)[ABS_ID_MAX], bool *complete, int max) {
+	list_t l = {ids, complete, max, 0};
+	if (max > 0) {
+		for_each_book(list_cb, &l);
+	}
+	return l.n;
+}
+
 static int queue_index_locked(const char *item_id) {
 	for (int i = 0; i < queue_len; i++) {
 		if (strcmp(queue[i], item_id) == 0) {
