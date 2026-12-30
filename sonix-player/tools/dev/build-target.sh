@@ -21,6 +21,9 @@ docker run --rm -e SONIX_BUILD_ID="$build_id" -v "$repo":/src -v sonix-build:/bu
 	cd /src
 	git -c safe.directory="*" ls-files -z --cached --others --exclude-standard |
 		rsync -a --from0 --files-from=- /src/ /build/sonix/
+	# The Makefile compiles every .c under src/, so a file deleted or renamed
+	# in the checkout must go from the copy too. src/ holds no build output.
+	rsync -a --delete /src/sonix-player/src/ /build/sonix/sonix-player/src/
 	cd /build/sonix/sonix-player
 	# make does not see a change of flags; the one file that uses the id must
 	# be rebuilt for each build.
