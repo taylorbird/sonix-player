@@ -6,8 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "src/gui/library/audiobooks.h"
+#include "src/gui/nowplaying/player.h"
 #include "src/gui/settings/abssettings.h"
 #include "src/gui/shell/confirm.h"
+#include "src/gui/shell/icons.h"
 #include "src/gui/shell/settingsrow.h"
 #include "src/gui/shell/switcher.h"
 #include "src/gui/shell/theme.h"
@@ -15,6 +18,8 @@
 #include "src/system/abs/abs.h"
 #include "src/system/abs/absdl.h"
 #include "src/system/core/lang.h"
+#include "src/system/library/audiobookdb.h"
+#include "src/system/playback/audiobook.h"
 
 #define TICK_MS 400
 #define PER_PAGE 50
@@ -138,12 +143,16 @@ static lv_obj_t *libs_screen, *libs_list;
 static lv_obj_t *books_screen, *books_list;
 static lv_obj_t *book_screen, *book_list;
 static unsigned seen_serial;
+// Where the books are drawn: their own page, or -- for a server with a single
+// library -- the app's first page, so Back from it leads straight home.
+static lv_obj_t *books_target;
 
 // The book on show, and the rows that change while it downloads.
 static char shown_id[ABS_ID_MAX];
 static char shown_library[ABS_ID_MAX];
 static lv_obj_t *state_value;
 static lv_obj_t *action_row;
+static lv_obj_t *play_row;
 static lv_obj_t *action_label;
 
 // A dim line of text in a list: loading, empty, or why it failed.
@@ -194,6 +203,7 @@ static void book_state(const absdl_status_t *dl, const char *item_id, double dur
 static void book_row_cb(lv_event_t *e);
 
 static void show_books(void) {
+	lv_obj_t *books_list = books_target;
 	lv_obj_clean(books_list);
 	if (book_count == 0) {
 		list_message(books_list, tr("abs_no_books"));
@@ -221,6 +231,7 @@ static void show_books(void) {
 
 static void open_books(const char *library_id, const char *name) {
 	snprintf(shown_library, sizeof(shown_library), "%s", library_id);
+	books_target = books_list;
 	lv_label_set_text(settingsrow_page_title(books_screen), name);
 	list_message(books_list, tr("abs_loading"));
 	request(REQ_BOOKS, library_id);
@@ -238,13 +249,17 @@ static void show_libraries(void) {
 		list_message(libs_list, tr("abs_no_libraries"));
 		return;
 	}
+	if (lib_count == 1) {
+		// One library: its books on this page, with no library list to step
+		// through on the way in or out.
+		snprintf(shown_library, sizeof(shown_library), "%s", libs[0].id);
+		books_target = libs_list;
+		list_message(libs_list, tr("abs_loading"));
+		request(REQ_BOOKS, libs[0].id);
+		return;
+	}
 	for (int i = 0; i < lib_count; i++) {
 		settingsrow_add(libs_list, libs[i].name, NULL, lib_row_cb, (void *)(intptr_t)i);
-	}
-	if (lib_count == 1) {
-		// One library: straight to its books. The list stays filled for the
-		// way back.
-		open_books(libs[0].id, libs[0].name);
 	}
 }
 
@@ -297,6 +312,35 @@ static void refresh_book_state(void) {
 	}
 	lv_label_set_text(state_value, state);
 	lv_label_set_text(action_label, tr(action));
+	if (play_row) {
+		lv_obj_set_hidden(play_row, !(on_card && complete));
+	}
+}
+
+// Plays the downloaded book from where it was left, as tapping it in the
+// Audiobooks app does.
+static void play_cb(lv_event_t *e) {
+	(void)e;
+	char dir[1280];
+	static abs_book_t b;
+	if (!absdl_find(shown_id, dir, sizeof(dir), NULL) || !absmap_load(dir, &b) || b.track_count == 0) {
+		toast_error("abs_download_failed");
+		return;
+	}
+	char first[1536], key[512];
+	snprintf(first, sizeof(first), "%s/%s", dir, b.tracks[0].file);
+	if (!audiobookdb_book_for_file(first, key, sizeof(key))) {
+		toast_plain("abs_not_indexed_yet"); // the scan after the download is still running
+		return;
+	}
+	char file[1536];
+	double seconds = 0;
+	if (!audiobook_resume_point(key, file, sizeof(file), &seconds)) {
+		snprintf(file, sizeof(file), "%s", first);
+		seconds = 0;
+	}
+	audiobooks_play_at(key, file, seconds);
+	player_sheet_open(true);
 }
 
 static void do_delete(void *user) {
@@ -351,6 +395,7 @@ static void show_book(void) {
 	settingsrow_add(book_list, "abs_download_state", &state_value, NULL, NULL);
 	lv_label_set_long_mode(state_value, LV_LABEL_LONG_DOT);
 	lv_obj_set_style_max_width(state_value, lv_pct(60), 0);
+	play_row = settingsrow_action(book_list, "abs_play", play_cb, NULL);
 	action_row = settingsrow_action(book_list, "abs_download", action_cb, NULL);
 	action_label = settingsrow_name_label(action_row);
 
@@ -367,6 +412,7 @@ static void book_row_cb(lv_event_t *e) {
 	int i = (int)(intptr_t)lv_event_get_user_data(e);
 	snprintf(shown_id, sizeof(shown_id), "%s", books[i].id);
 	state_value = NULL;
+	play_row = NULL;
 	lv_label_set_text(settingsrow_page_title(book_screen), books[i].title);
 	list_message(book_list, tr("abs_loading"));
 	request(REQ_BOOK, books[i].id);
@@ -385,7 +431,7 @@ static void tick_cb(lv_timer_t *t) {
 	pthread_mutex_unlock(&lock);
 
 	if (fresh) {
-		lv_obj_t *list = kind == REQ_LIBRARIES ? libs_list : kind == REQ_BOOKS ? books_list : book_list;
+		lv_obj_t *list = kind == REQ_LIBRARIES ? libs_list : kind == REQ_BOOKS ? books_target : book_list;
 		if (!ok) {
 			list_message(list, error);
 		} else if (kind == REQ_LIBRARIES) {
@@ -402,11 +448,33 @@ static void tick_cb(lv_timer_t *t) {
 }
 
 static void books_loaded_cb(lv_event_t *e) {
-	(void)e;
-	// Coming back from a book: the badges may have changed.
-	if (book_count > 0) {
+	// Coming back from a book: the badges may have changed. Only for the page
+	// the books are on.
+	if (lv_event_get_target(e) == lv_obj_get_screen(books_target) && book_count > 0) {
 		show_books();
 	}
+}
+
+static void settings_cb(lv_event_t *e) {
+	(void)e;
+	switch_screen(abssettings_screen());
+}
+
+// The settings, from the app's first page: a gear in the top right corner, as
+// the Audiobooks page has.
+static void settings_button(lv_obj_t *screen) {
+	lv_obj_t *button = lv_btn_create(screen);
+	lv_obj_set_size(button, 56, 56);
+	lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+	lv_obj_set_style_border_width(button, 0, 0);
+	lv_obj_set_style_shadow_width(button, 0, 0);
+	lv_obj_set_style_pad_all(button, 0, 0);
+	lv_obj_align(button, LV_ALIGN_TOP_RIGHT, -config->padding, config->padding + config->top_bar_height);
+	lv_obj_add_event_cb(button, settings_cb, LV_EVENT_CLICKED, NULL);
+	lv_obj_t *icon = lv_image_create(button);
+	lv_image_set_src(icon, &icon_music_settings);
+	lv_obj_add_style(icon, &theme_style_icon, 0);
+	lv_obj_center(icon);
 }
 
 #ifdef HOST_BUILD
@@ -414,7 +482,7 @@ static void test_book_cb(lv_timer_t *t) {
 	(void)t;
 	int n = atoi(getenv("SONIX_ABS_OPEN_BOOK"));
 	if (n >= 0 && n < book_count) {
-		lv_obj_t *row = lv_obj_get_child(books_list, n);
+		lv_obj_t *row = lv_obj_get_child(books_target, n);
 		if (row) {
 			lv_obj_send_event(row, LV_EVENT_CLICKED, NULL);
 		}
@@ -442,7 +510,10 @@ void abspage_init(gui_config_t *cfg) {
 	libs_screen = build_list_page(&libs_list, "audiobookshelf");
 	books_screen = build_list_page(&books_list, "audiobookshelf");
 	book_screen = build_list_page(&book_list, "audiobookshelf");
+	books_target = books_list;
+	settings_button(libs_screen);
 	lv_obj_add_event_cb(books_screen, books_loaded_cb, LV_EVENT_SCREEN_LOADED, NULL);
+	lv_obj_add_event_cb(libs_screen, books_loaded_cb, LV_EVENT_SCREEN_LOADED, NULL);
 	lv_timer_create(tick_cb, TICK_MS, NULL);
 
 	pthread_t thread;

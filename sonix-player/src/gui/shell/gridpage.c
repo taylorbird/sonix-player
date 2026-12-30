@@ -149,6 +149,15 @@ lv_obj_t *gridpage_build(lv_obj_t *screen, gui_config_t *cfg, const grid_entry_t
 
 	gridpage_set_entries(grid, cfg, entries, count, columns, rows, clear_corner_buttons);
 
+	// More tiles than the grid holds: the page scrolls down to the rest, the
+	// tiles keeping the size every other tiled page gives them. A page that
+	// fits stays fixed, as before.
+	if (count > columns * rows) {
+		lv_obj_set_scrollable(grid, true);
+		lv_obj_set_scroll_dir(grid, LV_DIR_VER);
+		lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_AUTO);
+	}
+
 	// The player can be pulled in from any tiled page.
 	player_sheet_attach_drag(grid, true);
 	// Presses die here (the tiles bubble only one level up), so the grid must
