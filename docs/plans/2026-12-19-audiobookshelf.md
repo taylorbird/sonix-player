@@ -4,6 +4,27 @@
 
 **Architecture:** A new `src/system/abs/` module talks to the server with the existing `http.c` and `json.c`. Books are downloaded file by file into `Audiobooks/Audiobookshelf/<Author>/<Title>/`, where the existing `audiobookdb` scanner and `audiobook.c` player handle them unchanged. A `.abs.json` sidecar in each book folder links it to the server item and maps "file + seconds" (Sonix's position model) to "seconds into the book" (the server's). Listening is recorded as local playback sessions, queued on disk, and uploaded with `POST /api/session/local-all` when Wi-Fi is up. The server only applies a session's position when it is newer than the progress it holds, so the newest update wins without client-side conflict logic.
 
+## Status (2026-12-30)
+
+Working on the R1 (build `3e6a0f6`): settings, browsing, downloads, and sync in both directions.
+
+- [x] Task 0: dev container, plus `tools/dev/build-target.sh` for device builds (on a Docker volume: the toolchain's glibc needs a case-sensitive filesystem)
+- [x] Tasks 1–4: harness, sidecar and mapping, parsing, session queue (`make abs-test`)
+- [x] Task 5: HTTP client, plus `make abs-probe` against a real server
+- [x] Task 6: settings (key typed, or read from `audiobookshelf-key.txt` on the card)
+- [x] Task 7: downloads with Range resume
+- [x] Tasks 8–9: session tracker, upload, pull
+- [x] Task 10: browsing
+- [ ] Task 11: housekeeping (sign-out drops the queue)
+- [ ] Task 12: the end-to-end list below, on the R1
+
+Changed from the plan:
+- Audiobookshelf is its own app in the home screen's Audiobooks slot. The Audiobooks app moved to More, whose grid now scrolls past six tiles. A downloaded book's page has Play.
+- A book starting to play reads the server's place first. If it is newer than this player's last change and 30 s or more away, the player asks "Continue from the server?", and records nothing until answered.
+- Sessions are uploaded newest first: the server stamps the progress a session creates with its own clock.
+- Folder book files are numbered to the width of the largest track number (`001`…`180`).
+- No midnight split of sessions yet.
+
 **Tech Stack:** C (gnu11), LVGL 9.6, `src/system/net/http.c` (OpenSSL TLS), `src/system/core/json.c`, pthreads, SQLite via `audiobookdb`. Audiobookshelf server **v2.26.0 or newer** (API keys).
 
 ---
